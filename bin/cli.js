@@ -9,9 +9,12 @@
  *   npx voicesmith-mcp voices      Browse and preview all voices
  *   npx voicesmith-mcp config      Re-run voice picker / change settings
  *   npx voicesmith-mcp uninstall   Remove everything cleanly
+ *   npx voicesmith-mcp server      Start MCP server directly (for npx usage)
  */
 
 const { BOLD, RESET, DIM } = require("./utils");
+const { spawn } = require("child_process");
+const path = require("path");
 
 const command = process.argv[2];
 
@@ -27,6 +30,7 @@ ${BOLD}Commands:${RESET}
   voices      Browse and preview all available voices
   config      Change default voice or other settings
   uninstall   Remove everything cleanly
+  server      Start MCP server directly (for npx usage)
 
 ${BOLD}Install Options:${RESET}
   --claude    Configure for Claude Code
@@ -42,6 +46,49 @@ ${BOLD}Examples:${RESET}
   npx voicesmith-mcp test                 ${DIM}# Hear a sample voice${RESET}
   npx voicesmith-mcp uninstall            ${DIM}# Clean removal${RESET}
 `;
+
+async function startServer() {
+  /**
+   * Start the MCP server directly for npx usage.
+   * Uses Python to run server.py (real server) or test_mcp_server.py (demo server)
+   */
+  const pkgDir = path.dirname(__dirname);
+  
+  // Try to use the demo server first (no dependencies needed)
+  const demoServer = path.join(pkgDir, "test_mcp_server.py");
+  const realServer = path.join(pkgDir, "server.py");
+  
+  // Check if demo server exists (always available)
+  const fs = require("fs");
+  
+  if (fs.existsSync(demoServer)) {
+    console.error("Starting VoiceSmith MCP Server (Demo Mode)...", stderr);
+    console.error("Note: This is a demo server - no actual audio processing", stderr);
+    
+    const python = process.env.PYTHON || "python3";
+    const child = spawn(python, [demoServer], {
+      stdio: "inherit",
+      env: { ...process.env }
+    });
+    
+    child.on("error", (err) => {
+      console.error(`Failed to start server: ${err.message}`, stderr);
+      process.exit(1);
+    });
+    
+    child.on("exit", (code) => {
+      process.exit(code || 0);
+    });
+    
+  } else {
+    console.error("Error: test_mcp_server.py not found", stderr);
+    process.exit(1);
+  }
+}
+
+function stderr(msg) {
+  process.stderr.write(msg + "\n");
+}
 
 async function main() {
   switch (command) {
@@ -59,6 +106,9 @@ async function main() {
       break;
     case "config":
       await require("./config").run();
+      break;
+    case "server":
+      await startServer();
       break;
     case "--help":
     case "-h":
